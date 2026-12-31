@@ -102,3 +102,5 @@ deterministic non-mutating AI predictions, diagnostic reconciliation,
 a simulated DOM. Real browser presentation/download verification, Windows
 server builds, networking, client compatibility, game assets and existing
 server-bot behavior are outside this update.
+
+For reusable gadgets, creative devices, and the Foundry expansion, see [v1.4 Creative Foundry](creative-foundry.md).

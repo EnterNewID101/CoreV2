@@ -2,7 +2,7 @@
   'use strict';
   const C=globalThis.CircuitContent,E=globalThis.CircuitEngine;
   const $=id=>document.getElementById(id);
-  let pack=C.workshopDefaults(),compiled=C.compile(pack),state=null,designer=null;
+  let pack=C.creativeDefaults(),compiled=C.compile(pack),state=null,designer=null;
   const text=(el,value)=>{el.textContent=value;};
   const node=(tag,content,cls)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(content!==undefined)text(el,content);return el;};
   const append=(parent,...els)=>parent.append(...els);
@@ -15,7 +15,7 @@
   function pair(parent,left,right){const line=node('div',undefined,'data-row');append(line,node('span',left),node('span',right,'muted'));append(parent,line);}
   function renderPack(){
     $('pack').value=JSON.stringify(pack,null,2);
-    options($('mode'),compiled.modes);options($('map'),compiled.maps);
+    options($('mode'),compiled.modes);
     $('mods').replaceChildren();
     for(const m of pack.mods){
       const label=node('label'), box=node('input');box.type='checkbox';box.checked=m.enabled;
@@ -32,11 +32,12 @@
   }
   function renderLoot(){
     const mode=compiled.modes.find(m=>m.id===$('mode').value);if(!mode)return;
+    options($('map'),compiled.maps.filter(map=>C.compatible(mode,map)));
     const pool=compiled.pools.find(p=>p.id===mode.pool),total=pool.entries.reduce((n,e)=>n+e.weight,0);
     $('loot').replaceChildren(node('p',pool.name,'muted'));
     for(const e of pool.entries)pair($('loot'),compiled.items.find(i=>i.id===e.item).name,(100*e.weight/total).toFixed(1)+'%');
     $('items').replaceChildren();
-    for(const i of compiled.items)pair($('items'),i.name,i.effect+' · '+i.power+(i.range?' · range '+i.range:''));
+    for(const i of compiled.items)pair($('items'),i.name,i.effect+' · '+i.power+(i.range?' · range '+i.range:'')+' · '+(i.uses??1)+' use(s)');
   }
   function apply(candidate){const next=C.compile(candidate);pack=C.copy(candidate);compiled=next;renderPack();status('Pack validated. '+next.items.length+' items, '+next.modes.length+' modes, '+next.maps.length+' arenas.');}
   function actionLabel(a){
@@ -45,23 +46,36 @@
     if(a.type==='tag')return 'Tag '+state.actors[a.target].name;
     if(a.type==='collect')return 'Collect cache';
     if(a.type==='wait')return 'Wait';
+    if(a.type==='device')return 'Activate station / portal';
+    if(a.type==='packet')return 'Collect signal packet';
+    if(a.type==='deliver')return 'Deliver signal packet';
+    if(a.type==='discard')return 'Discard '+state.items[E.actor(state).inventory[a.slot]].name;
     const current=E.actor(state),item=state.items[current.inventory[a.slot]];
-    return 'Use '+item.name+(a.target!==undefined?' → '+state.actors[a.target].name:a.steps?' '+names[[a.dx,a.dy]]+' '+a.steps:a.x!==undefined?' → '+(a.x+1)+', '+(a.y+1):'');
+    return 'Use '+item.name+(a.target!==undefined?' → '+state.actors[a.target].name:a.steps?' '+names[[a.dx,a.dy]]+' '+a.steps:a.x!==undefined?' → '+(a.x+1)+', '+(a.y+1):a.cache!==undefined?' → cache '+E.coords(state,a.cache).map(v=>v+1).join(', '):'');
   }
   function render(){
     if(!state)return;
     const s=state, current=s.result?null:E.actor(s);
     text($('match-info'),s.result?(s.result.draw?'Draw':s.result.winners.map(i=>s.actors[i].name).join(' & ')+' wins')+' · '+s.result.reason:s.mode.name+' · Round '+s.round+'/'+s.mode.rounds+' · '+E.active(s).length+' active · '+current.name+' to act');
+    const objective=$('objective-info');
+    if(s.mode.goal==='control')text(objective,'Team 1: '+s.creative.teamScores[0]+' / '+s.mode.points+' · Team 2: '+s.creative.teamScores[1]+' / '+s.mode.points);
+    else if(s.mode.goal==='courier')text(objective,'Deliver '+s.mode.points+' packets to win. T = packet source; B = delivery relay.');
+    else text(objective,'');
     $('board').replaceChildren();
     for(let y=0;y<s.height;y++){
       const row=node('div',undefined,'board-row');
       for(let x=0;x<s.width;x++){
         const base=s.map.rows[y][x], cache=s.caches[E.index(s,x,y)], a=E.active(s).find(a=>a.x===x&&a.y===y);
         const cls=['cell'];
-        if(base==='#')cls.push('wall');if(cache)cls.push('loot');if(base==='B')cls.push('relay');if(!E.safe(s,x,y))cls.push('outside');
-        if(a){cls.push('contestant');if(a.human)cls.push('you');if(s.mode.goal==='teams')cls.push('team'+a.team);}
-        const el=node('div',a?(a.human?'P':String(a.id+1)):cache?'L':base==='B'?'B':base==='#'?'#':'·',cls.join(' '));
-        el.title=(x+1)+', '+(y+1)+(a?' · '+a.name:'')+(cache?' · '+s.items[cache].name:'')+(!E.safe(s,x,y)?' · outside field':'');
+        if(base==='#')cls.push('wall');if(cache)cls.push('loot');if(base==='B')cls.push('relay');
+        if(base==='C')cls.push('charge-tile');if(base==='S')cls.push('shield-tile');if(base==='P')cls.push('portal-tile');if(base==='T')cls.push('packet-tile');
+        const dev=s.creative?.devices[E.index(s,x,y)],owner=s.creative?.relays[E.index(s,x,y)];
+        if(dev&&dev.readyRound>s.round)cls.push('cooldown');
+        if(owner>=0)cls.push('owned-'+owner);
+        if(!E.safe(s,x,y))cls.push('outside');
+        if(a){cls.push('contestant');if(a.human)cls.push('you');if(E.teamMode(s))cls.push('team'+a.team);}
+        const el=node('div',a?(a.human?'Y':String(a.id+1)):cache?'L':base==='.'||base==='L'?'·':base,cls.join(' '));
+        el.title=(x+1)+', '+(y+1)+(a?' · '+a.name:'')+(cache?' · '+s.items[cache].name:'')+(dev?' · '+(dev.readyRound>s.round?'ready round '+dev.readyRound:'ready'):'')+(owner>=0?' · Team '+(owner+1):'')+(!E.safe(s,x,y)?' · outside field':'');
         append(row,el);
       }
       append($('board'),row);
@@ -69,8 +83,8 @@
     $('roster').replaceChildren();
     for(const a of s.actors){
       const row=node('div',undefined,'roster-row'+(a.charge?'':' out'));
-      const left=node('div');append(left,node('strong',a.name+(s.mode.goal==='teams'?' · Team '+(a.team+1):'')),node('div',a.inventory.map(i=>s.items[i].name).join(' / ')||'No gadgets','muted'));
-      const right=node('div');append(right,node('span',a.charge?'Charge '+a.charge+' · Shield '+a.shield+((a.anchor??0)>0?' · Anchor '+a.anchor:''):'Out'),node('div',(s.mode.goal==='relay'?'Score '+a.score+' · ':'')+'Tags '+a.tags,'muted'));append(row,left,right);append($('roster'),row);
+      const left=node('div');append(left,node('strong',a.name+(E.teamMode(s)?' · Team '+(a.team+1):'')),node('div',a.inventory.map((i,j)=>s.items[i].name+(a.uses?' ('+a.uses[j]+')':'')).join(' / ')||'No gadgets','muted'));
+      const right=node('div');append(right,node('span',a.charge?'Charge '+a.charge+' · Shield '+a.shield+((a.anchor??0)>0?' · Anchor '+a.anchor:''):'Out'),node('div',(['relay','courier'].includes(s.mode.goal)?'Score '+a.score+' · ':'')+(a.packet?'Packet carried · ':'')+'Tags '+a.tags,'muted'));append(row,left,right);append($('roster'),row);
     }
     $('log').replaceChildren(...s.log.slice(-35).reverse().map(e=>node('div',e)));
     $('actions').replaceChildren();
@@ -102,6 +116,7 @@
       const card=node('div',undefined,'diagnostic-card');
       append(card,node('strong',a.name),node('div','Turns '+a.turns+' · moves '+a.actions.move+' · tags '+a.actions.tag,'muted'),
         node('div','Pickups '+a.actions.collect+' · gadget uses '+a.actions.use+' · waits '+a.actions.wait,'muted'),
+        node('div',(a.actions.device!==undefined?'Devices '+a.actions.device+' · packets '+a.actions.deliver+' · remote pickups '+a.remotePickups:'Legacy rules'),'muted'),
         node('div','Field loss '+a.fieldLoss+' · longest wait streak '+a.maxWaitStreak,'muted'),
         node('div','Charge restored '+a.chargeRestored+' · shield gained '+a.shieldGained,'muted'));
       append($('diagnostics'),card);
@@ -129,7 +144,7 @@
   $('finish').addEventListener('click',()=>run(()=>{if(!state||state.result)return;state.actors.forEach(a=>a.human=false);E.advanceBots(state);render();status('Simulation finished.');}));
   $('mode').addEventListener('change',renderLoot);
   $('apply').addEventListener('click',()=>run(()=>apply(C.parse($('pack').value))));
-  $('reset').addEventListener('click',()=>run(()=>apply(C.workshopDefaults())));
+  $('reset').addEventListener('click',()=>run(()=>apply(C.creativeDefaults())));
   $('file').addEventListener('change',async()=>{
     const file=$('file').files[0];if(!file)return;
     try{if(file.size>128*1024)throw new Error('Pack exceeds 128 KiB.');apply(C.parse(await file.text()));}

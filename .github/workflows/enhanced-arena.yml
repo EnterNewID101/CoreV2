@@ -7,6 +7,7 @@ on:
       - 'tools/enhanced/studio/index.html'
       - 'docs/enhanced/battle-royale-workshop.md'
       - 'docs/enhanced/workshop-v13.md'
+      - 'docs/enhanced/creative-foundry.md'
       - '.github/workflows/enhanced-arena.yml'
   workflow_dispatch:
 permissions:
@@ -29,10 +30,12 @@ jobs:
           node --check tools/enhanced/arena/designer.js
           node --check tools/enhanced/arena/app.js
           node --check tools/enhanced/arena/cli.cjs
-          node --test tools/enhanced/arena/test_arena.cjs tools/enhanced/arena/test_ui.cjs tools/enhanced/arena/test_v13.cjs
+          node --test tools/enhanced/arena/test_arena.cjs tools/enhanced/arena/test_ui.cjs tools/enhanced/arena/test_v13.cjs tools/enhanced/arena/test_v14.cjs
       - name: Example pack and smoke benchmark
         run: |
-          node tools/enhanced/arena/cli.cjs example-v2 > "$RUNNER_TEMP/signal-circuit.json"
+          node tools/enhanced/arena/cli.cjs example-v3 > "$RUNNER_TEMP/signal-circuit.json"
           node tools/enhanced/arena/cli.cjs validate "$RUNNER_TEMP/signal-circuit.json"
           node tools/enhanced/arena/cli.cjs benchmark last-signal glass-garden expert 1 10 8 "$RUNNER_TEMP/signal-circuit.json"
           node tools/enhanced/arena/cli.cjs diagnose last-signal glass-garden expert 12 8 "$RUNNER_TEMP/signal-circuit.json" > "$RUNNER_TEMP/signal-circuit-report.json"
+          node -e 'const fs=require("node:fs"),C=require("./tools/enhanced/arena/content.js"); const p=C.creativeDefaults(); p.mods.find(m=>m.id==="foundry").enabled=true; fs.writeFileSync(process.env.RUNNER_TEMP+"/foundry.json",JSON.stringify(p));'
+          node tools/enhanced/arena/cli.cjs diagnose packet-pursuit prism-works expert 12 8 "$RUNNER_TEMP/foundry.json" > "$RUNNER_TEMP/foundry-report.json"
