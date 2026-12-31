@@ -1,0 +1,29 @@
+name: Enhanced v1.0 lab checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/enhanced/studio/**'
+      - 'docs/enhanced/expedition-lab.md'
+      - '.github/workflows/enhanced-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check lab script syntax
+        run: |
+          node --check tools/enhanced/studio/lab_engine.js
+          node --check tools/enhanced/studio/lab_app.js
+          node --check tools/enhanced/studio/lab_cli.cjs
+      - name: Run lab and studio regression checks
+        run: |
+          node --test tools/enhanced/studio/test_lab.cjs tools/enhanced/studio/test_lab_ui.cjs tools/enhanced/studio/test_model.cjs tools/enhanced/studio/test_ui_logic.cjs
+      - name: Run original simulation comparison
+        run: node tools/enhanced/studio/lab_cli.cjs benchmark 12 5
