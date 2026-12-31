@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>Enhanced Content Studio</title>
+<link rel="stylesheet" href="studio.css">
+<script defer src="model.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">E</span><div><strong>Enhanced</strong><small>CONTENT STUDIO</small></div></div>
+    <nav aria-label="Studio">
+      <button data-tab="overview" class="nav active" aria-current="page"><span aria-hidden="true">▦</span> Workspace</button>
+      <button data-tab="loot" class="nav"><span aria-hidden="true">◇</span> Loot profiles</button>
+      <button data-tab="mods" class="nav"><span aria-hidden="true">▤</span> Mod registry</button>
+      <button data-tab="ai" class="nav"><span aria-hidden="true">◎</span> AI profiles</button>
+      <button data-tab="assets" class="nav"><span aria-hidden="true">▧</span> Asset inventory</button>
+    </nav>
+    <div class="sidebar-footer"><span class="local-dot"></span> Offline · v0.3</div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="top-title"><small>ENHANCED TOOLKIT</small><h1 id="page-title">Workspace</h1></div>
+      <div class="actions">
+        <input type="file" id="workspace-input" accept=".json,application/json" hidden>
+        <button id="import-workspace" class="button secondary">Import</button>
+        <button id="export-workspace" class="button primary">Export workspace</button>
+      </div>
+    </header>
+    <main id="main" tabindex="-1"></main>
+    <footer class="footer"><span>Original content only. No game integration or package mounting.</span><span id="validation-state"></span></footer>
+  </div>
+</div>
+<output class="toast" id="toast" aria-live="polite" hidden></output>
+<noscript>This offline editor requires JavaScript.</noscript>
+</body>
+</html>
