@@ -32,11 +32,13 @@
     if (new Set(values).size !== values.length) fail(where + ': duplicate identifier');
   }
   const itemEffects = { pulse: [6, 45], recharge: [8, 50], shield: [8, 40], dash: [2, 4] };
-  function item(v) {
+  const advancedEffects = { battery:[8,30], shift:[2,4], anchor:[1,3] };
+  function item(v,schema) {
     record(v, ['id','name','effect','power','range'], 'item');
     id(v.id, 'item'); name(v.name, v.id);
-    if (!Object.hasOwn(itemEffects, v.effect)) fail(v.id + ': unknown effect');
-    integer(v.power, ...itemEffects[v.effect], v.id + ' power');
+    const effects=schema===2?{...itemEffects,...advancedEffects}:itemEffects;
+    if (!Object.hasOwn(effects, v.effect)) fail(v.id + ': unknown effect');
+    integer(v.power, ...effects[v.effect], v.id + ' power');
     integer(v.range, v.effect === 'pulse' ? 1 : 0, v.effect === 'pulse' ? 4 : 0, v.id + ' range');
   }
   function pool(v) {
@@ -48,13 +50,25 @@
     });
     unique(v.entries.map(e => e.item), v.id);
   }
-  function mode(v) {
-    record(v, ['id','name','goal','pool','rounds','zoneEvery','zoneLoss','respawn','points'], 'mode');
+  function mode(v,schema) {
+    const fields=['id','name','goal','pool','rounds','zoneEvery','zoneLoss','respawn','points'];
+    record(v, schema===2?[...fields,'events']:fields, 'mode');
     id(v.id, 'mode'); name(v.name, v.id); id(v.pool, 'mode pool');
     if (!['survivor','relay','teams'].includes(v.goal)) fail(v.id + ': invalid goal');
     integer(v.rounds, 8, 120, 'rounds'); integer(v.zoneEvery, 2, 120, 'zoneEvery');
     integer(v.zoneLoss, 1, 40, 'zoneLoss'); integer(v.respawn, 0, 20, 'respawn');
     integer(v.points, 3, 60, 'points');
+    if(schema===2){
+      array(v.events,12,v.id+' events').forEach(e=>{
+        record(e,['round','type','amount'],'event');
+        integer(e.round,2,v.rounds,'event round');
+        if(!['resupply','charge-wave','shield-wave','relay-bonus'].includes(e.type))fail('unknown event type');
+        if(e.type==='relay-bonus'&&v.goal!=='relay')fail('relay-bonus requires a relay goal');
+        const bounds={resupply:[1,12],'charge-wave':[1,30],'shield-wave':[1,25],'relay-bonus':[1,5]};
+        integer(e.amount,...bounds[e.type],'event amount');
+      });
+      unique(v.events.map(e=>e.round+':'+e.type),v.id+' events');
+    }
   }
   function map(v) {
     record(v, ['id','name','rows'], 'map'); id(v.id, 'map'); name(v.name, v.id);
@@ -93,22 +107,22 @@
     }
   }
   const kinds = {items:item,pools:pool,modes:mode,maps:map};
-  function collection(v, where) {
+  function collection(v, where, schema) {
     for (const [key, check] of Object.entries(kinds)) {
-      array(v[key], 64, where + ' ' + key).forEach(check);
+      array(v[key], 64, where + ' ' + key).forEach(x=>check(x,schema));
       unique(v[key].map(x => x.id), where + ' ' + key);
     }
   }
   function compile(pack) {
     record(pack, ['schema','name','items','pools','modes','maps','mods'], 'pack');
-    if (pack.schema !== 1) fail('unsupported pack schema');
-    name(pack.name, 'pack'); collection(pack, 'pack');
+    if (![1,2].includes(pack.schema)) fail('unsupported pack schema');
+    name(pack.name, 'pack'); collection(pack, 'pack',pack.schema);
     array(pack.mods, 24, 'mods').forEach(m => {
       record(m, ['id','name','enabled','requires','items','pools','modes','maps'], 'mod');
       id(m.id, 'mod'); name(m.name, m.id);
       if (typeof m.enabled !== 'boolean') fail(m.id + ': enabled must be boolean');
       array(m.requires, 24, m.id).forEach(r=>id(r,'dependency'));
-      unique(m.requires, m.id); collection(m,m.id);
+      unique(m.requires, m.id); collection(m,m.id,pack.schema);
     });
     unique(pack.mods.map(m=>m.id),'mods');
     const mods = new Map(pack.mods.map(m=>[m.id,m]));
@@ -127,7 +141,7 @@
       visiting.delete(m.id); done.add(m.id); order.push(m.id);
     }
     pack.mods.filter(m=>m.enabled).forEach(visit);
-    collection(merged,'resolved pack');
+    collection(merged,'resolved pack',pack.schema);
     for (const k of Object.keys(kinds)) if (!merged[k].length) fail('missing '+k);
     const refs=Object.fromEntries(Object.keys(kinds).map(k=>[k,new Set(merged[k].map(v=>v.id))]));
     for(const p of merged.pools)for(const e of p.entries)if(!refs.items.has(e.item))fail(p.id+': unknown item '+e.item);
@@ -155,9 +169,35 @@
       {id:'overclock',name:'Overclock pack',enabled:false,requires:[],items:[{id:'boost-cell',name:'Boost Cell',effect:'recharge',power:50,range:0},{id:'long-disc',name:'Long Disc',effect:'pulse',power:38,range:4}],pools:[{id:'overclock-cache',name:'Overclock cache',entries:[{item:'boost-cell',weight:40},{item:'long-disc',weight:35},{item:'spring',weight:25}]}],modes:[{id:'overclock-rush',name:'Overclock Rush',goal:'survivor',pool:'overclock-cache',rounds:25,zoneEvery:3,zoneLoss:22,respawn:3,points:12}],maps:[]}
     ]};
   }
+  function upgrade(pack){
+    compile(pack);
+    const next=copy(pack);
+    if(next.schema===2)return next;
+    next.schema=2;
+    for(const owner of [next,...next.mods])for(const m of owner.modes)m.events=[];
+    compile(next);
+    return next;
+  }
+  function workshopDefaults(){
+    const p=upgrade(defaults());
+    p.mods.push({id:'festival',name:'Signal Festival',enabled:false,requires:[],
+      items:[
+        {id:'twin-cell',name:'Twin Cell',effect:'battery',power:24,range:0},
+        {id:'arc-step',name:'Arc Step',effect:'shift',power:3,range:0},
+        {id:'field-anchor',name:'Field Anchor',effect:'anchor',power:2,range:0}
+      ],
+      pools:[{id:'festival-cache',name:'Festival cache',entries:[
+        {item:'twin-cell',weight:30},{item:'arc-step',weight:25},{item:'field-anchor',weight:20},{item:'prism',weight:25}
+      ]}],
+      modes:[{id:'signal-festival',name:'Signal Festival',goal:'relay',pool:'festival-cache',rounds:36,zoneEvery:6,zoneLoss:16,respawn:0,points:14,
+        events:[{round:5,type:'resupply',amount:6},{round:9,type:'charge-wave',amount:20},{round:12,type:'relay-bonus',amount:3},{round:15,type:'shield-wave',amount:20}]}],
+      maps:[]
+    });
+    compile(p);return p;
+  }
   function parse(text) {
     if (typeof text !== 'string' || text.length > 128*1024) fail('pack exceeds 128 KiB text limit');
     const pack=JSON.parse(text); compile(pack); return pack;
   }
-  return {defaults,compile,parse,copy};
+  return {defaults,workshopDefaults,upgrade,compile,parse,copy};
 });

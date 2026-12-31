@@ -6,6 +6,7 @@ on:
       - 'tools/enhanced/arena/**'
       - 'tools/enhanced/studio/index.html'
       - 'docs/enhanced/battle-royale-workshop.md'
+      - 'docs/enhanced/workshop-v13.md'
       - '.github/workflows/enhanced-arena.yml'
   workflow_dispatch:
 permissions:
@@ -25,11 +26,13 @@ jobs:
         run: |
           node --check tools/enhanced/arena/content.js
           node --check tools/enhanced/arena/engine.js
+          node --check tools/enhanced/arena/designer.js
           node --check tools/enhanced/arena/app.js
           node --check tools/enhanced/arena/cli.cjs
-          node --test tools/enhanced/arena/test_arena.cjs tools/enhanced/arena/test_ui.cjs
+          node --test tools/enhanced/arena/test_arena.cjs tools/enhanced/arena/test_ui.cjs tools/enhanced/arena/test_v13.cjs
       - name: Example pack and smoke benchmark
         run: |
-          node tools/enhanced/arena/cli.cjs example > "$RUNNER_TEMP/signal-circuit.json"
+          node tools/enhanced/arena/cli.cjs example-v2 > "$RUNNER_TEMP/signal-circuit.json"
           node tools/enhanced/arena/cli.cjs validate "$RUNNER_TEMP/signal-circuit.json"
           node tools/enhanced/arena/cli.cjs benchmark last-signal glass-garden expert 1 10 8 "$RUNNER_TEMP/signal-circuit.json"
+          node tools/enhanced/arena/cli.cjs diagnose last-signal glass-garden expert 12 8 "$RUNNER_TEMP/signal-circuit.json" > "$RUNNER_TEMP/signal-circuit-report.json"

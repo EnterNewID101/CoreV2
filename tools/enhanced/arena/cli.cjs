@@ -21,9 +21,9 @@ function benchmark(pack,mode,map,level,seed,count,n){
   summary.averageRounds=Number((summary.averageRounds/n).toFixed(2));return summary;
 }
 try{
-  if(command==='example'){
+  if(command==='example'||command==='example-v2'){
     if(args.length)throw new Error('example takes no arguments');
-    console.log(JSON.stringify(C.defaults(),null,2));
+    console.log(JSON.stringify(command==='example-v2'?C.workshopDefaults():C.defaults(),null,2));
   }else if(command==='validate'){
     if(args.length!==1)throw new Error('validate requires pack.json');
     const p=C.compile(load(args[0]));console.log(JSON.stringify({name:p.name,items:p.items.length,pools:p.pools.length,modes:p.modes.length,maps:p.maps.length,modOrder:p.modOrder},null,2));
@@ -31,5 +31,10 @@ try{
     if(args.length>7)throw new Error('too many arguments');
     const [mode='last-signal',map='glass-garden',level='adaptive',seed,n,count,file]=args;
     console.log(JSON.stringify(benchmark(load(file),mode,map,level,number(seed,1,0,0xffffffff,'seed'),number(count,8,2,16,'count'),number(n,10,1,100,'matches')),null,2));
-  }else throw new Error('Usage: node cli.cjs example | validate pack.json | benchmark [mode] [map] [level] [seed] [matches] [contestants] [pack.json]');
+  }else if(command==='diagnose'){
+    if(args.length>6)throw new Error('too many arguments');
+    const [mode='last-signal',map='glass-garden',level='adaptive',seed,count,file]=args;
+    const s=E.simulate(load(file),{mode,map,level,seed:number(seed,1,0,0xffffffff,'seed'),count:number(count,8,2,16,'count'),diagnostics:true});
+    console.log(JSON.stringify(E.report(s),null,2));
+  }else throw new Error('Usage: node cli.cjs example | example-v2 | validate pack.json | benchmark [mode] [map] [level] [seed] [matches] [contestants] [pack.json] | diagnose [mode] [map] [level] [seed] [contestants] [pack.json]');
 }catch(e){console.error(e.message);process.exitCode=1;}

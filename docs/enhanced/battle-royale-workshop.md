@@ -83,3 +83,5 @@ visual rendering, actual downloads and real browser interaction need manual revi
 No proprietary content, real game runtime files, DLLs or package files are
 included. No dedicated multiplayer networking, physics, 3D world or existing
 server-bot runtime integration is implemented here.
+
+For new schema-2 content and the graphical editor, see [v1.3 Content Designer & AI Inspector](workshop-v13.md).
