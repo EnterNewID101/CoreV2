@@ -1,0 +1,26 @@
+name: Enhanced studio checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/enhanced/studio/**'
+      - 'docs/enhanced/studio.md'
+      - '.github/workflows/enhanced-studio.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check UI and CLI syntax
+        run: |
+          node --check tools/enhanced/studio/app.js
+          node --check tools/enhanced/studio/model.js
+          node --check tools/enhanced/studio/workspace_cli.cjs
+      - name: Test studio model and UI logic
+        run: node --test tools/enhanced/studio/test_model.cjs tools/enhanced/studio/test_ui_logic.cjs
