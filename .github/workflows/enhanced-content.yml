@@ -1,0 +1,32 @@
+name: Enhanced content checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/enhanced/content_tools.py'
+      - 'tools/enhanced/test_content_tools.py'
+      - 'tools/enhanced/check_bots.py'
+      - 'tools/enhanced/test_bot_diagnosis.py'
+      - 'tools/enhanced/compare_bots.py'
+      - 'tools/enhanced/test_comparison.py'
+      - 'examples/enhanced/**'
+      - '.github/workflows/enhanced-content.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test content configuration
+        run: python3 -I tools/enhanced/test_content_tools.py -v
+      - name: Test previous bot log analyzer
+        run: python3 -I tools/enhanced/test_bot_diagnosis.py
+      - name: Test previous bot comparison
+        run: python3 -I tools/enhanced/test_comparison.py
+      - name: Verify example manifest
+        run: python3 -I tools/enhanced/content_tools.py verify-manifest examples/enhanced/manifest.json

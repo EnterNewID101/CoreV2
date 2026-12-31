@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "id": "expedition_content",
+  "version": "0.1.0",
+  "files": [
+    {
+      "path": "expedition-loot.json",
+      "kind": "loot",
+      "sha256": "81b9202e7ec153f7f64aac3fe3ddb1127690796708abcf895b98fa30b95080b2"
+    }
+  ]
+}

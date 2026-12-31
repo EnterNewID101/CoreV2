@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "expedition_supply",
+  "entries": [
+    {"id": "salvage_cell", "weight": 45, "min_quantity": 2, "max_quantity": 5},
+    {"id": "repair_kit", "weight": 30, "min_quantity": 1, "max_quantity": 2},
+    {"id": "signal_crystal", "weight": 15, "min_quantity": 1, "max_quantity": 1},
+    {"id": "survey_module", "weight": 10, "min_quantity": 1, "max_quantity": 1}
+  ]
+}
