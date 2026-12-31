@@ -14,3 +14,6 @@ header,main,footer{max-width:1200px;margin:auto;padding:22px}header{padding-bott
 .diagnostic-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-top:12px}.diagnostic-card{border:1px solid var(--line);border-radius:8px;padding:10px}
 #decision{background:#101821;padding:12px;border-radius:8px}#decision p{margin:0 0 8px}
 @media(max-width:600px){.editor-row{grid-template-columns:1fr 1fr}.paint-grid{gap:2px}}
+
+.charge-tile{background:#14532d!important;color:#bbf7d0!important}.shield-tile{background:#1e40af!important;color:#dbeafe!important}.portal-tile{background:#6b21a8!important;color:#f5d0fe!important}.packet-tile{background:#854d0e!important;color:#fef08a!important}.cell.cooldown{box-shadow:inset 0 0 0 2px #65748b;opacity:.7}.cell.owned-0{box-shadow:inset 0 0 0 2px #60a5fa}.cell.owned-1{box-shadow:inset 0 0 0 2px #fb923c}#objective-info{font-weight:600;margin:.35rem 0;color:#a5f3fc}
+.cell.outside.charge-tile,.cell.outside.shield-tile,.cell.outside.portal-tile,.cell.outside.packet-tile{background:var(--danger)!important;color:#ffd5e4!important}

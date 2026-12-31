@@ -34,12 +34,13 @@
   const itemEffects = { pulse: [6, 45], recharge: [8, 50], shield: [8, 40], dash: [2, 4] };
   const advancedEffects = { battery:[8,30], shift:[2,4], anchor:[1,3] };
   function item(v,schema) {
-    record(v, ['id','name','effect','power','range'], 'item');
+    record(v, schema===3?['id','name','effect','power','range','uses']:['id','name','effect','power','range'], 'item');
     id(v.id, 'item'); name(v.name, v.id);
-    const effects=schema===2?{...itemEffects,...advancedEffects}:itemEffects;
+    const effects=schema===3?{...itemEffects,...advancedEffects,link:[2,4]}:schema===2?{...itemEffects,...advancedEffects}:itemEffects;
     if (!Object.hasOwn(effects, v.effect)) fail(v.id + ': unknown effect');
     integer(v.power, ...effects[v.effect], v.id + ' power');
     integer(v.range, v.effect === 'pulse' ? 1 : 0, v.effect === 'pulse' ? 4 : 0, v.id + ' range');
+    if(schema===3)integer(v.uses,1,3,v.id+' uses');
   }
   function pool(v) {
     record(v, ['id','name','entries'], 'pool');
@@ -52,13 +53,13 @@
   }
   function mode(v,schema) {
     const fields=['id','name','goal','pool','rounds','zoneEvery','zoneLoss','respawn','points'];
-    record(v, schema===2?[...fields,'events']:fields, 'mode');
+    record(v, schema>=2?[...fields,'events']:fields, 'mode');
     id(v.id, 'mode'); name(v.name, v.id); id(v.pool, 'mode pool');
-    if (!['survivor','relay','teams'].includes(v.goal)) fail(v.id + ': invalid goal');
+    if (!(schema===3?['survivor','relay','teams','courier','control']:['survivor','relay','teams']).includes(v.goal)) fail(v.id + ': invalid goal');
     integer(v.rounds, 8, 120, 'rounds'); integer(v.zoneEvery, 2, 120, 'zoneEvery');
     integer(v.zoneLoss, 1, 40, 'zoneLoss'); integer(v.respawn, 0, 20, 'respawn');
     integer(v.points, 3, 60, 'points');
-    if(schema===2){
+    if(schema>=2){
       array(v.events,12,v.id+' events').forEach(e=>{
         record(e,['round','type','amount'],'event');
         integer(e.round,2,v.rounds,'event round');
@@ -70,13 +71,14 @@
       unique(v.events.map(e=>e.round+':'+e.type),v.id+' events');
     }
   }
-  function map(v) {
+  function map(v,schema) {
     record(v, ['id','name','rows'], 'map'); id(v.id, 'map'); name(v.name, v.id);
     array(v.rows, 19, v.id, 7);
     const w = typeof v.rows[0] === 'string' ? v.rows[0].length : 0;
     if (w < 7 || w > 19 || w % 2 === 0 || v.rows.length % 2 === 0) fail(v.id + ': grid must have odd dimensions 7..19');
-    if (v.rows.some(r => typeof r !== 'string' || r.length !== w || !/^[.#LB]+$/.test(r))) fail(v.id + ': invalid grid');
+    if (v.rows.some(r => typeof r !== 'string' || r.length !== w || !(schema===3?/^[.#LBCSPT]+$/:/^[.#LB]+$/).test(r))) fail(v.id + ': invalid grid');
     const cells = v.rows.join('');
+    if(schema===3&&![0,2].includes((cells.match(/P/g)||[]).length))fail(v.id+': portals require exactly two tiles or none');
     if ((cells.match(/L/g)||[]).length < 4 || (cells.match(/B/g)||[]).length < 1 || (cells.match(/\./g)||[]).length < 16) fail(v.id + ': need 4 caches, 1 relay and 16 open tiles');
     const cy=(v.rows.length-1)/2, cx=(w-1)/2;
     if (v.rows[cy][cx] === '#') fail(v.id + ': center must be traversable');
@@ -115,7 +117,7 @@
   }
   function compile(pack) {
     record(pack, ['schema','name','items','pools','modes','maps','mods'], 'pack');
-    if (![1,2].includes(pack.schema)) fail('unsupported pack schema');
+    if (![1,2,3].includes(pack.schema)) fail('unsupported pack schema');
     name(pack.name, 'pack'); collection(pack, 'pack',pack.schema);
     array(pack.mods, 24, 'mods').forEach(m => {
       record(m, ['id','name','enabled','requires','items','pools','modes','maps'], 'mod');
@@ -145,8 +147,19 @@
     for (const k of Object.keys(kinds)) if (!merged[k].length) fail('missing '+k);
     const refs=Object.fromEntries(Object.keys(kinds).map(k=>[k,new Set(merged[k].map(v=>v.id))]));
     for(const p of merged.pools)for(const e of p.entries)if(!refs.items.has(e.item))fail(p.id+': unknown item '+e.item);
-    for(const m of merged.modes)if(!refs.pools.has(m.pool))fail(m.id+': unknown pool '+m.pool);
+    for(const m of merged.modes){
+      if(!refs.pools.has(m.pool))fail(m.id+': unknown pool '+m.pool);
+      if(!merged.maps.some(map=>compatible(m,map)))fail(m.id+': no compatible arena');
+    }
     return copy({...merged,name:pack.name,modOrder:order});
+  }
+  function compatible(mode,map){
+    if(mode.goal==='control')return (map.rows.join('').match(/B/g)||[]).length>=2;
+    if(mode.goal==='courier'){
+      const cy=(map.rows.length-1)/2,cx=(map.rows[0].length-1)/2;
+      return map.rows.slice(cy-1,cy+2).some(r=>r.slice(cx-1,cx+2).includes('T'));
+    }
+    return true;
   }
   function defaults(){
     return {schema:1,name:'Signal Circuit',items:[
@@ -172,7 +185,7 @@
   function upgrade(pack){
     compile(pack);
     const next=copy(pack);
-    if(next.schema===2)return next;
+    if(next.schema>=2)return next;
     next.schema=2;
     for(const owner of [next,...next.mods])for(const m of owner.modes)m.events=[];
     compile(next);
@@ -195,9 +208,45 @@
     });
     compile(p);return p;
   }
+  function upgradeCreative(pack){
+    const next=upgrade(pack);
+    if(next.schema===3)return next;
+    next.schema=3;
+    for(const owner of [next,...next.mods])for(const i of owner.items)i.uses=1;
+    compile(next);return next;
+  }
+  function creativeDefaults(){
+    const p=upgradeCreative(workshopDefaults());
+    p.mods.push({id:'foundry',name:'Creative Foundry',enabled:false,requires:[],
+      items:[
+        {id:'cache-link',name:'Cache Link',effect:'link',power:3,range:0,uses:2},
+        {id:'dual-coil',name:'Dual Coil',effect:'battery',power:18,range:0,uses:2},
+        {id:'phase-sling',name:'Phase Sling',effect:'shift',power:3,range:0,uses:3},
+        {id:'field-sleeve',name:'Field Sleeve',effect:'anchor',power:2,range:0,uses:2},
+        {id:'glow-ring',name:'Glow Ring',effect:'pulse',power:22,range:3,uses:2},
+        {id:'reserve-shell',name:'Reserve Shell',effect:'shield',power:18,range:0,uses:2}
+      ],
+      pools:[
+        {id:'courier-stock',name:'Courier stock',entries:[{item:'cache-link',weight:25},{item:'phase-sling',weight:35},{item:'dual-coil',weight:25},{item:'reserve-shell',weight:15}]},
+        {id:'control-stock',name:'Control stock',entries:[{item:'glow-ring',weight:30},{item:'reserve-shell',weight:25},{item:'dual-coil',weight:20},{item:'field-sleeve',weight:15},{item:'cache-link',weight:10}]},
+        {id:'foundry-stock',name:'Foundry stock',entries:[{item:'phase-sling',weight:25},{item:'glow-ring',weight:25},{item:'field-sleeve',weight:20},{item:'dual-coil',weight:15},{item:'cache-link',weight:15}]}
+      ],
+      modes:[
+        {id:'packet-pursuit',name:'Packet Pursuit',goal:'courier',pool:'courier-stock',rounds:50,zoneEvery:10,zoneLoss:7,respawn:5,points:3,events:[{round:10,type:'resupply',amount:4},{round:20,type:'charge-wave',amount:15}]},
+        {id:'relay-dominion',name:'Relay Dominion',goal:'control',pool:'control-stock',rounds:42,zoneEvery:9,zoneLoss:10,respawn:5,points:18,events:[{round:8,type:'shield-wave',amount:15},{round:16,type:'resupply',amount:5}]},
+        {id:'foundry-flash',name:'Foundry Flash',goal:'survivor',pool:'foundry-stock',rounds:30,zoneEvery:4,zoneLoss:16,respawn:4,points:12,events:[{round:7,type:'charge-wave',amount:15},{round:14,type:'resupply',amount:6}]}
+      ],
+      maps:[
+        {id:'prism-works',name:'Prism Works',rows:['..L.....L..','.P.......S.','...#...#...','..C..B..L..','....T......','..L..B..L..','......T....','..L..B..C..','...#...#...','.S.......P.','..L.....L..']},
+        {id:'neon-switchyard',name:'Neon Switchyard',rows:['..L...L..','.C.....P.','..#...#..','...TB....','L..B.B..L','....T....','..#...#..','.P.....S.','..L...L..']},
+        {id:'copper-arcade',name:'Copper Arcade',rows:['..L.....L..','..S.....P..','....#......','..C..B..L..','.....T.....','L....B....L','.....T.....','..L..B..C..','......#....','..P.....S..','..L.....L..']}
+      ]
+    });
+    compile(p);return p;
+  }
   function parse(text) {
     if (typeof text !== 'string' || text.length > 128*1024) fail('pack exceeds 128 KiB text limit');
     const pack=JSON.parse(text); compile(pack); return pack;
   }
-  return {defaults,workshopDefaults,upgrade,compile,parse,copy};
+  return {defaults,workshopDefaults,creativeDefaults,upgrade,upgradeCreative,compatible,compile,parse,copy};
 });
