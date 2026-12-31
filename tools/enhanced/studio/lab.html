@@ -14,7 +14,7 @@
 <body>
 <div class="workspace">
 <header class="topbar">
-  <div class="top-title"><small>ENHANCED V1.0</small><h1>Expedition Lab</h1></div>
+  <div class="top-title"><small>ENHANCED V1.1 OPERATIONS</small><h1>Expedition Lab</h1></div>
   <div class="actions">
     <a class="button secondary" href="index.html">Content Studio</a>
     <input type="file" id="workspace-file" accept=".json,application/json" hidden>
@@ -22,6 +22,7 @@
     <button class="button quiet" id="import-workspace">Import workspace</button>
     <button class="button quiet" id="import-session">Load session</button>
     <button class="button quiet" id="export-map">Export map</button>
+    <button class="button quiet" id="export-report">Export report</button>
     <button class="button primary" id="export-session">Save session</button>
   </div>
 </header>
@@ -42,7 +43,7 @@
   </div>
   <div class="grid2 lab-bottom">
     <section class="card"><div class="card-title"><h3>Mission log</h3></div><div class="list" id="events" aria-live="polite"></div></section>
-    <section class="card"><div class="card-title"><h3>AI comparison</h3><button class="button small secondary" id="benchmark">Run 5 seeds</button></div><div id="bench"><p class="muted">Compare an automated solo expedition with your selected original AI profiles, using identical map seeds and turn limits.</p></div></section>
+    <section class="card"><div class="card-title"><h3>AI comparison</h3><div class="actions"><button class="button small secondary" id="benchmark">Solo vs squad</button><button class="button small secondary" id="benchmark-planners">Compare planners</button></div></div><div id="bench"><p class="muted">Compare an automated solo expedition with your selected original AI profiles, using identical map seeds and turn limits.</p></div></section>
   </div>
 </main>
 <footer class="footer">Original turn-based game and data lab. Independent from any proprietary game, client or server.</footer>
