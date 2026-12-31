@@ -1,0 +1,42 @@
+name: Enhanced maintenance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/enhanced/**'
+      - '.github/workflows/enhanced-maintenance.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '30 12 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  tool-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test maintenance tooling
+        run: python3 -I tools/enhanced/test_upstream_status.py -v
+
+  upstream-report:
+    if: github.event_name != 'pull_request' && github.repository == 'EnterNewID101/CoreV2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Refresh tracking refs and report
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
+          git fetch --no-tags https://github.com/PongooDev/CoreV2.git '+refs/heads/main:refs/remotes/upstream/main'
+          python3 -I tools/enhanced/upstream_status.py | tee "$GITHUB_STEP_SUMMARY"
