@@ -1,0 +1,2 @@
+# Example manifests hash raw JSON bytes: preserve LF on Windows too.
+*.json text eol=lf
