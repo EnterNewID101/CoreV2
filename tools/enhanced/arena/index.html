@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self';style-src 'self';connect-src 'none';base-uri 'none';form-action 'none';object-src 'none'">
 <title>Signal Circuit | Battle Royale Workshop</title>
 <link rel="stylesheet" href="arena.css">
-<script defer src="content.js"></script><script defer src="engine.js"></script><script defer src="app.js"></script>
+<script defer src="content.js"></script><script defer src="engine.js"></script><script defer src="designer.js"></script><script defer src="app.js"></script>
 </head>
 <body>
 <header><a href="../studio/index.html">← Content Studio</a><h1>Signal Circuit</h1><p>Original battle royale workshop</p></header>
@@ -27,6 +27,15 @@
 <section><h2>Arena</h2><div id="match-info"></div><div id="board" aria-label="Arena map"></div><p class="legend">P You · numbers opponents · L loot · B relay · # barrier · tinted = outside field</p><h3>Actions</h3><div id="actions" class="buttons"></div></section>
 <aside><section><h2>Contestants</h2><div id="roster"></div></section><section><h2>Match activity</h2><div id="log" tabindex="0"></div></section></aside>
 </div>
+<section><h2>AI diagnostics</h2>
+<div class="buttons"><button id="download-report" class="secondary" disabled>Download match report</button></div>
+<div id="decision" aria-live="polite">Start a match to see AI decisions.</div>
+<div id="diagnostics" class="diagnostic-grid"></div>
+<h3>Event schedule</h3><div id="event-schedule" class="muted">Choose a mode and start a match.</div>
+</section>
+<section><h2>Content designer</h2><p>Edit base definitions visually. Changes apply to the next match after validation.</p>
+<div id="designer"></div>
+</section>
 <section><h2>Custom content</h2><p>Edit the versioned JSON pack or load your own. Changes apply to the next match.</p>
 <div id="mods" class="buttons"></div>
 <div class="layout content-layout"><div><label for="pack">Pack JSON</label><textarea id="pack" rows="15" spellcheck="false"></textarea><div class="buttons"><button id="apply">Validate &amp; apply</button><button id="export" class="secondary">Download pack</button><button id="reset" class="secondary">Reset example</button></div><label>Import JSON<input id="file" type="file" accept=".json,application/json"></label></div><div><h3>Loot probabilities</h3><div id="loot"></div><h3>Creative items</h3><div id="items"></div></div></div>

@@ -74,6 +74,10 @@
         team:mode.goal==='teams'?i%2:i,x:pick[0],y:pick[1],charge:MAX_CHARGE,shield:0,inventory:[],score:0,tags:0,knockouts:0,last:'Ready'});
     }
     s.order=s.actors.map(a=>a.id);log(s,mode.name+' started');
+    if(options.diagnostics===true)s.diagnostics={events:[],last:null,actors:s.actors.map(a=>({
+      id:a.id,turns:0,actions:{move:0,tag:0,collect:0,use:0,wait:0},gadgets:{},goals:{cache:0,relay:0,field:0,rival:0,none:0},
+      fieldLoss:0,fieldChecks:0,waitStreak:0,maxWaitStreak:0,chargeRestored:0,shieldGained:0,tilesMoved:0
+    }))};
     return s;
   }
   function legal(s){
@@ -90,6 +94,13 @@
       if(i.effect==='pulse')for(const [b,d] of targets){if(d<=i.range)actions.push({type:'use',slot,target:b.id});}
       if(i.effect==='recharge'&&a.charge<MAX_CHARGE)actions.push({type:'use',slot});
       if(i.effect==='shield'&&a.shield<MAX_SHIELD)actions.push({type:'use',slot});
+      if(i.effect==='battery'&&(a.charge<MAX_CHARGE||a.shield<MAX_SHIELD))actions.push({type:'use',slot});
+      if(i.effect==='anchor'&&(a.anchor??0)<i.power)actions.push({type:'use',slot});
+      if(i.effect==='shift'){
+        for(const [p,d] of distances(s,a,true).dist)if(d>=2&&d<=i.power){
+          const [x,y]=coords(s,p);actions.push({type:'use',slot,x,y});
+        }
+      }
       if(i.effect==='dash')for(const [dx,dy] of DIRS)for(let steps=1;steps<=i.power;steps++){
         const x=a.x+dx*steps,y=a.y+dy*steps;
         if(!walkable(s,x,y)||occupied(s,x,y,a))break;
@@ -138,20 +149,50 @@
     if(roundEnd&&s.round>=s.mode.rounds){finish(s,'round-limit',s.mode.goal==='teams'?teamRank(s):ranking(s,alive));return true;}
     return false;
   }
+  function refill(s,limit=Infinity){
+    let count=0;
+    // Stable ascending cell order; random draws retain seed reproducibility.
+    for(const k of Object.keys(s.caches))if(s.caches[k]===null&&safe(s,...coords(s,Number(k)))&&count<limit){
+      s.caches[k]=draw(s);count++;
+    }
+    return count;
+  }
+  function roundEvents(s){
+    for(const e of s.mode.events??[]){
+      if(e.round!==s.round)continue;
+      let affected=0;
+      if(e.type==='resupply')affected=refill(s,e.amount);
+      else for(const a of active(s)){
+        if(!safe(s,a.x,a.y))continue;
+        const before=[a.charge,a.shield,a.score];
+        if(e.type==='charge-wave')a.charge=Math.min(MAX_CHARGE,a.charge+e.amount);
+        if(e.type==='shield-wave')a.shield=Math.min(MAX_SHIELD,a.shield+e.amount);
+        if(e.type==='relay-bonus'&&tile(s,a.x,a.y)==='B')a.score+=e.amount;
+        if(before[0]!==a.charge||before[1]!==a.shield||before[2]!==a.score)affected++;
+      }
+      if(s.diagnostics)s.diagnostics.events.push({...e,affected});
+      log(s,'Event: '+e.type+' ('+affected+' affected)');
+    }
+  }
   function endRound(s){
     // All participants get the same field-depletion checkpoint.
     for(const a of active(s)){
       if(!safe(s,a.x,a.y)){
-        s.stats.fieldOut++;a.charge=Math.max(0,a.charge-s.mode.zoneLoss);
+        s.stats.fieldOut++;
+        const loss=(a.anchor??0)>0?Math.ceil(s.mode.zoneLoss/2):s.mode.zoneLoss;
+        const before=a.charge;a.charge=Math.max(0,a.charge-loss);
+        if(s.diagnostics){const d=s.diagnostics.actors[a.id];d.fieldChecks++;d.fieldLoss+=before-a.charge;}
         if(!a.charge){s.stats.eliminations++;log(s,a.name+' ran out of field charge');}
       }
       if(a.charge&&tile(s,a.x,a.y)==='B'&&s.mode.goal==='relay')a.score++;
+      if((a.anchor??0)>0)a.anchor--;
     }
     if(check(s,true))return;
     s.round++;
     if(s.mode.respawn&& (s.round-1)%s.mode.respawn===0){
-      for(const k of Object.keys(s.caches))if(s.caches[k]===null&&safe(s,...coords(s,Number(k))))s.caches[k]=draw(s);
+      refill(s);
     }
+    roundEvents(s);
     const start=(s.round-1)%s.actors.length;
     s.order=s.actors.map((_,i)=>(start+i)%s.actors.length);s.cursor=0;
   }
@@ -159,6 +200,8 @@
     if(s.result)throw new Error('match already finished');
     const a=actor(s),chosen=legal(s).find(x=>same(x,action));
     if(!chosen)throw new Error('illegal action');
+    const before={x:a.x,y:a.y,charge:a.charge,shield:a.shield};
+    const used=chosen.type==='use'?a.inventory[chosen.slot]:null;
     switch(chosen.type){
       case 'move': a.x+=chosen.dx;a.y+=chosen.dy;break;
       case 'tag':hit(s,a,s.actors[chosen.target],18);break;
@@ -171,12 +214,22 @@
         if(i.effect==='pulse')hit(s,a,s.actors[chosen.target],i.power);
         else if(i.effect==='recharge')a.charge=Math.min(MAX_CHARGE,a.charge+i.power);
         else if(i.effect==='shield')a.shield=Math.min(MAX_SHIELD,a.shield+i.power);
+        else if(i.effect==='battery'){a.charge=Math.min(MAX_CHARGE,a.charge+i.power);a.shield=Math.min(MAX_SHIELD,a.shield+Math.ceil(i.power/2));}
+        else if(i.effect==='shift'){a.x=chosen.x;a.y=chosen.y;}
+        else if(i.effect==='anchor')a.anchor=i.power;
         else {a.x+=chosen.dx*chosen.steps;a.y+=chosen.dy*chosen.steps;}
         log(s,a.name+' used '+i.name);break;
       }
       case 'wait':break;
     }
     a.last=chosen.type;s.stats.actions++;
+    if(s.diagnostics){
+      const d=s.diagnostics.actors[a.id];d.turns++;d.actions[chosen.type]++;
+      if(used)d.gadgets[used]=(Object.hasOwn(d.gadgets,used)?d.gadgets[used]:0)+1;
+      d.chargeRestored+=Math.max(0,a.charge-before.charge);d.shieldGained+=Math.max(0,a.shield-before.shield);
+      d.tilesMoved+=Math.abs(a.x-before.x)+Math.abs(a.y-before.y);
+      d.waitStreak=chosen.type==='wait'?d.waitStreak+1:0;d.maxWaitStreak=Math.max(d.maxWaitStreak,d.waitStreak);
+    }
     if(check(s))return s;
     s.cursor++;
     // Skip inactive contestants, and finish rounds without running their turns.
@@ -187,7 +240,7 @@
     }
     return s;
   }
-  function decide(s,level=s.level){
+  function evaluate(s,level=s.level){
     if(!['rookie','adaptive','expert'].includes(level))throw new Error('unknown AI profile');
     const a=actor(s),actions=legal(s);
     if(!actions.length)throw new Error('no legal bot action');
@@ -197,31 +250,33 @@
     const destinations=[];
     for(const [p,item] of Object.entries(s.caches))if(item&&a.inventory.length<MAX_ITEMS){
       const [x,y]=coords(s,Number(p)),d=routes.get(Number(p));
-      if(d!==undefined&&safe(s,x,y,true))destinations.push({x,y,val:9-d*1.7});
+      if(d!==undefined&&safe(s,x,y,true))destinations.push({x,y,val:9-d*1.7,kind:'cache'});
     }
     for(let y=0;y<s.height;y++)for(let x=0;x<s.width;x++){
       const d=routes.get(index(s,x,y));
       if(d===undefined)continue;
-      if(s.mode.goal==='relay'&&tile(s,x,y)==='B'&&safe(s,x,y,true))destinations.push({x,y,val:23-d*2});
-      if(!safe(s,a.x,a.y,true)&&safe(s,x,y,true))destinations.push({x,y,val:36-d*3});
+      if(s.mode.goal==='relay'&&tile(s,x,y)==='B'&&safe(s,x,y,true))destinations.push({x,y,val:23-d*2,kind:'relay'});
+      if(!safe(s,a.x,a.y,true)&&safe(s,x,y,true))destinations.push({x,y,val:36-d*3,kind:'field'});
     }
     for(const b of enemies){
       // Choose reachable tiles near opponents rather than trying to enter occupied cells.
       for(const [dx,dy] of DIRS){
         const x=b.x+dx,y=b.y+dy,d=routes.get(index(s,x,y));
-        if(walkable(s,x,y)&&safe(s,x,y,true)&&d!==undefined)destinations.push({x,y,val:13-d*1.3+(level==='expert'?(100-b.charge)/14:0)});
+        if(walkable(s,x,y)&&safe(s,x,y,true)&&d!==undefined)destinations.push({x,y,val:13-d*1.3+(level==='expert'?(100-b.charge)/14:0),kind:'rival'});
       }
     }
     destinations.sort((a,b)=>b.val-a.val);
     const goal=destinations[0];
     // Re-evaluate graph distances from each candidate destination instead of using Manhattan through walls.
-    const goalDistance=(x,y)=>goal?distances(s,{x,y},false).dist.get(index(s,goal.x,goal.y))??999:0;
+    const goalRoutes=goal?distances(s,goal,false).dist:null;
+    const goalDistance=(x,y)=>goalRoutes?(goalRoutes.get(index(s,x,y))??999):0;
     const oldDistance=goalDistance(a.x,a.y);
     function score(action){
       let n=0,x=a.x,y=a.y;
       const item=action.type==='use'?s.items[a.inventory[action.slot]]:null;
       if(action.type==='move'){x+=action.dx;y+=action.dy;n=1;}
       if(item?.effect==='dash'){x+=action.dx*action.steps;y+=action.dy*action.steps;n=-2;}
+      if(item?.effect==='shift'){x=action.x;y=action.y;n=-3;}
       if(action.type==='tag'||item?.effect==='pulse'){
         const b=s.actors[action.target],power=item?.power??18;
         const effective=Math.min(b.charge+b.shield,power);
@@ -231,6 +286,8 @@
       if(action.type==='collect')n=23;
       if(item?.effect==='recharge')n=Math.min(100-a.charge,item.power)*0.8-5+(a.charge<30?12:0);
       if(item?.effect==='shield')n=Math.min(40-a.shield,item.power)*0.42-2;
+      if(item?.effect==='battery')n=Math.min(100-a.charge,item.power)*0.8+Math.min(40-a.shield,Math.ceil(item.power/2))*0.42-5+(a.charge<30?12:0);
+      if(item?.effect==='anchor')n=(!safe(s,a.x,a.y,true)?Math.ceil(s.mode.zoneLoss/2)*1.2:-5)+(a.charge<30?5:0);
       if(x!==a.x||y!==a.y){
         n+=(oldDistance-goalDistance(x,y))*(s.mode.goal==='relay'?8:5);
         if(s.mode.goal==='relay'&&tile(s,x,y)==='B')n+=12;
@@ -245,12 +302,32 @@
     }
     // Scores computed exactly once; sorting must not consume random numbers in its comparator.
     const scored=actions.map(action=>({action,score:score(action)})).sort((a,b)=>b.score-a.score);
-    return scored[0].action;
+    return {actor:a.id,goal:goal?{kind:goal.kind,x:goal.x,y:goal.y}:null,
+      choices:scored.slice(0,3).map(v=>({action:v.action,score:Number(v.score.toFixed(2))})),action:scored[0].action};
+  }
+  function decide(s,level=s.level){return evaluate(s,level).action;}
+  function inspect(s,level=s.level){
+    if(s.result)return null;
+    // Only RNG would be mutated by evaluation; preview uses a separate scalar.
+    return evaluate({...s},level);
+  }
+  function botStep(s,level=s.level){
+    const d=evaluate(s,level);
+    step(s,d.action);
+    if(s.diagnostics){s.diagnostics.last=d;s.diagnostics.actors[d.actor].goals[d.goal?.kind??'none']++;}
+    return s;
+  }
+  function report(s){
+    if(!s.diagnostics)throw new Error('diagnostics not enabled');
+    return Content.copy({seed:s.seed,mode:s.mode.id,map:s.map.id,level:s.level,round:s.round,result:s.result,stats:s.stats,
+      events:s.diagnostics.events,lastDecision:s.diagnostics.last,actors:s.actors.map(a=>({
+        ...s.diagnostics.actors[a.id],name:a.name,team:a.team,charge:a.charge,shield:a.shield,score:a.score,tags:a.tags,knockouts:a.knockouts
+      }))});
   }
   function advanceBots(s,max=1920){
     if(!Number.isInteger(max)||max<0||max>1920)throw new Error('invalid action budget');
     let steps=0;
-    while(!s.result&&!actor(s).human&&steps<max){step(s,decide(s));steps++;}
+    while(!s.result&&!actor(s).human&&steps<max){botStep(s);steps++;}
     return steps;
   }
   function simulate(pack,options){
@@ -258,5 +335,5 @@
     if(!s.result)throw new Error('simulation exceeded action bound');
     return s;
   }
-  return {create,legal,step,decide,advanceBots,simulate,active,actor,safe,index,coords,draw};
+  return {create,legal,step,decide,inspect,botStep,report,advanceBots,simulate,active,actor,safe,index,coords,draw};
 });

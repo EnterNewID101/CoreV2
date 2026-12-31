@@ -2,7 +2,7 @@
   'use strict';
   const C=globalThis.CircuitContent,E=globalThis.CircuitEngine;
   const $=id=>document.getElementById(id);
-  let pack=C.defaults(),compiled=C.compile(pack),state=null;
+  let pack=C.workshopDefaults(),compiled=C.compile(pack),state=null,designer=null;
   const text=(el,value)=>{el.textContent=value;};
   const node=(tag,content,cls)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(content!==undefined)text(el,content);return el;};
   const append=(parent,...els)=>parent.append(...els);
@@ -28,6 +28,7 @@
       append(label,box,node('span',m.name));append($('mods'),label);
     }
     renderLoot();
+    designer?.reset(pack);
   }
   function renderLoot(){
     const mode=compiled.modes.find(m=>m.id===$('mode').value);if(!mode)return;
@@ -45,7 +46,7 @@
     if(a.type==='collect')return 'Collect cache';
     if(a.type==='wait')return 'Wait';
     const current=E.actor(state),item=state.items[current.inventory[a.slot]];
-    return 'Use '+item.name+(a.target!==undefined?' → '+state.actors[a.target].name:a.steps?' '+names[[a.dx,a.dy]]+' '+a.steps:'');
+    return 'Use '+item.name+(a.target!==undefined?' → '+state.actors[a.target].name:a.steps?' '+names[[a.dx,a.dy]]+' '+a.steps:a.x!==undefined?' → '+(a.x+1)+', '+(a.y+1):'');
   }
   function render(){
     if(!state)return;
@@ -69,7 +70,7 @@
     for(const a of s.actors){
       const row=node('div',undefined,'roster-row'+(a.charge?'':' out'));
       const left=node('div');append(left,node('strong',a.name+(s.mode.goal==='teams'?' · Team '+(a.team+1):'')),node('div',a.inventory.map(i=>s.items[i].name).join(' / ')||'No gadgets','muted'));
-      const right=node('div');append(right,node('span',a.charge?'Charge '+a.charge+' · Shield '+a.shield:'Out'),node('div',(s.mode.goal==='relay'?'Score '+a.score+' · ':'')+'Tags '+a.tags,'muted'));append(row,left,right);append($('roster'),row);
+      const right=node('div');append(right,node('span',a.charge?'Charge '+a.charge+' · Shield '+a.shield+((a.anchor??0)>0?' · Anchor '+a.anchor:''):'Out'),node('div',(s.mode.goal==='relay'?'Score '+a.score+' · ':'')+'Tags '+a.tags,'muted'));append(row,left,right);append($('roster'),row);
     }
     $('log').replaceChildren(...s.log.slice(-35).reverse().map(e=>node('div',e)));
     $('actions').replaceChildren();
@@ -81,29 +82,69 @@
     if(!current?.human)append($('actions'),node('span',s.result?'Match finished. Start a new match above.':'Spectating AI contestants.','muted'));
     $('next').disabled=!!s.result||!!current?.human;
     $('finish').disabled=!!s.result;
+    renderDiagnostics(s);
+  }
+  function renderDiagnostics(s){
+    const report=E.report(s),preview=E.inspect(s);
+    $('download-report').disabled=false;
+    const decision=$('decision');decision.replaceChildren();
+    if(report.lastDecision){
+      const d=report.lastDecision;
+      append(decision,node('p','Last bot: '+s.actors[d.actor].name+' · '+d.action.type+' · goal '+(d.goal?.kind??'none')));
+    }
+    if(preview){
+      append(decision,node('strong',(E.actor(s).human?'Suggested player action':'Next bot preview')+': '+actionLabel(preview.action)));
+      append(decision,node('div','Target: '+(preview.goal?preview.goal.kind+' at '+(preview.goal.x+1)+', '+(preview.goal.y+1):'none'),'muted'));
+      for(const choice of preview.choices)pair(decision,actionLabel(choice.action),String(choice.score));
+    }else append(decision,node('p','Match complete. Review or export the report.'));
+    $('diagnostics').replaceChildren();
+    for(const a of report.actors){
+      const card=node('div',undefined,'diagnostic-card');
+      append(card,node('strong',a.name),node('div','Turns '+a.turns+' · moves '+a.actions.move+' · tags '+a.actions.tag,'muted'),
+        node('div','Pickups '+a.actions.collect+' · gadget uses '+a.actions.use+' · waits '+a.actions.wait,'muted'),
+        node('div','Field loss '+a.fieldLoss+' · longest wait streak '+a.maxWaitStreak,'muted'),
+        node('div','Charge restored '+a.chargeRestored+' · shield gained '+a.shieldGained,'muted'));
+      append($('diagnostics'),card);
+    }
+    const schedule=$('event-schedule');schedule.replaceChildren();
+    for(const e of s.mode.events??[]){
+      const fired=report.events.find(x=>x.round===e.round&&x.type===e.type);
+      pair(schedule,'Round '+e.round+' · '+e.type+' × '+e.amount,fired?'Fired · '+fired.affected:(s.result?'Not reached':'Scheduled'));
+    }
+    if(!(s.mode.events??[]).length)append(schedule,node('span','No custom events in this mode.'));
+  }
+  function download(data,filename){
+    const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+    const a=node('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   function setup(human){
     if($('pack').value!==JSON.stringify(pack,null,2))throw new Error('Apply pending pack edits first.');
-    state=E.create(pack,{mode:$('mode').value,map:$('map').value,level:$('level').value,count:$('count').valueAsNumber,seed:$('seed').valueAsNumber,human});
+    state=E.create(pack,{mode:$('mode').value,map:$('map').value,level:$('level').value,count:$('count').valueAsNumber,seed:$('seed').valueAsNumber,human,diagnostics:true});
     status(human?'Match started. Choose an action.':'Spectator match started. Advance a bot or finish the match.');
     render();
   }
   $('play').addEventListener('click',()=>run(()=>setup(true)));
   $('spectate').addEventListener('click',()=>run(()=>setup(false)));
-  $('next').addEventListener('click',()=>run(()=>{if(!state||state.result||E.actor(state).human)return;E.step(state,E.decide(state));render();}));
+  $('next').addEventListener('click',()=>run(()=>{if(!state||state.result||E.actor(state).human)return;E.botStep(state);render();}));
   $('finish').addEventListener('click',()=>run(()=>{if(!state||state.result)return;state.actors.forEach(a=>a.human=false);E.advanceBots(state);render();status('Simulation finished.');}));
   $('mode').addEventListener('change',renderLoot);
   $('apply').addEventListener('click',()=>run(()=>apply(C.parse($('pack').value))));
-  $('reset').addEventListener('click',()=>run(()=>apply(C.defaults())));
+  $('reset').addEventListener('click',()=>run(()=>apply(C.workshopDefaults())));
   $('file').addEventListener('change',async()=>{
     const file=$('file').files[0];if(!file)return;
     try{if(file.size>128*1024)throw new Error('Pack exceeds 128 KiB.');apply(C.parse(await file.text()));}
     catch(e){status(e.message,true);}finally{$('file').value='';}
   });
   $('export').addEventListener('click',()=>run(()=>{
-    const data=C.parse($('pack').value),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
-    const a=node('a');a.href=url;a.download='signal-circuit-pack.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const data=C.parse($('pack').value);download(data,'signal-circuit-pack.json');
     status('Validated pack download requested.');
   }));
+  $('download-report').addEventListener('click',()=>run(()=>{
+    if(!state)return;download(E.report(state),'signal-circuit-match-report.json');status('Match report download requested.');
+  }));
+  if(globalThis.CircuitDesigner)designer=globalThis.CircuitDesigner.mount($('designer'),{
+    read:()=>$('pack').value,write:value=>{$('pack').value=value;},
+    apply:()=>apply(C.parse($('pack').value)),discard:()=>renderPack()
+  });
   renderPack();status('Ready. Choose a mode and start a match.');
 })();
