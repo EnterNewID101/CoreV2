@@ -14,7 +14,7 @@ function harness(){
   const v={id,innerHTML:'',textContent:'',hidden:false,disabled:false,value:'',listeners:{},style:{setProperty(){}},classList:{toggle(){}},addEventListener(k,fn){this.listeners[k]=fn;},click(){},remove(){}};
   elements.set(id,v);return v;
  }
- const document={getElementById:el,body:{append(){}},createElement(){return el('download-'+downloads.length);}};
+ const document={getElementById:el,body:{append(){}},createElement(){return el('download-'+downloads.length);},listeners:{},addEventListener(k,fn){this.listeners[k]=fn;}};
  const ctx=vm.createContext({window:{StudioModel:M,ExpeditionLab:L},document,Blob,URL:{createObjectURL(b){downloads.push(b);return 'blob:test';},revokeObjectURL(){}},setTimeout:()=>0,clearTimeout(){},confirm:()=>true});
  vm.runInContext(fs.readFileSync(path.join(__dirname,'lab_app.js'),'utf8'),ctx);
  const snapshot=()=>JSON.parse(vm.runInContext('JSON.stringify(state)',ctx));
@@ -22,7 +22,9 @@ function harness(){
  const action=type=>el('commands').listeners.click({target:{closest:()=>({dataset:{action:type},disabled:false})}});
  const tile=target=>el('map').listeners.click({target:{closest:()=>({dataset:{tile:target},disabled:false})}});
  const change=async(id,data)=>el(id).listeners.change({target:{files:[{size:JSON.stringify(data).length,text:async()=>JSON.stringify(data)}],value:''}});
- return {el,downloads,ctx,snapshot,click,action,tile,change};
+ const key=(key,tagName='DIV')=>document.listeners.keydown({key,target:{tagName},preventDefault(){}});
+ const select=(id,value)=>el('setup').listeners.change({target:{id,value,hasAttribute(){return false;}}});
+ return {el,downloads,ctx,snapshot,click,action,tile,change,key,select};
 }
 test('initial map renders, valid adjacent movement and auto turn update mission',()=>{
  const ui=harness(),s=ui.snapshot();assert.match(ui.el('mission-status').innerHTML,/Survey/);
@@ -46,4 +48,18 @@ test('workspace import and new expedition consume a custom loot profile',async()
 });
 test('benchmark renders solo versus squad and does not modify session',()=>{
  const ui=harness(),before=ui.snapshot();ui.click('benchmark');assert.match(ui.el('bench').innerHTML,/Mean turns/);assert.match(ui.el('bench').innerHTML,/Squad/);assert.deepEqual(ui.snapshot(),before);
+});
+
+test('frontier mode, keyboard movement, undo and report export work through UI events',async()=>{
+ const ui=harness();ui.select('mode','frontier');
+ ui.el('setup').listeners.click({target:{closest:()=>({id:'start'})}});
+ const before=ui.snapshot();assert.equal(before.settings.mode,'frontier');assert.match(ui.el('commands').innerHTML,/Build outpost/);
+ ui.key('r','INPUT');assert.equal(ui.snapshot().turn,0);
+ ui.key('r');assert.equal(ui.snapshot().turn,1);ui.action('undo');assert.deepEqual(ui.snapshot(),before);
+ ui.key('w');assert.equal(ui.snapshot().turn,1);
+ ui.click('export-report');const report=JSON.parse(await ui.downloads[0].text());assert.equal(report.settings.mode,'frontier');assert.equal(report.turn,1);
+});
+test('matched planner comparison renders and preserves session',()=>{
+ const ui=harness(),before=ui.snapshot();ui.click('benchmark-planners');
+ assert.match(ui.el('bench').innerHTML,/Expedition\+/);assert.match(ui.el('bench').innerHTML,/Classic/);assert.deepEqual(ui.snapshot(),before);
 });

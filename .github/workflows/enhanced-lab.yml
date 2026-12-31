@@ -1,10 +1,11 @@
-name: Enhanced v1.0 lab checks
+name: Enhanced lab and operations checks
 on:
   pull_request:
     branches: [main]
     paths:
       - 'tools/enhanced/studio/**'
       - 'docs/enhanced/expedition-lab.md'
+      - 'docs/enhanced/operations.md'
       - '.github/workflows/enhanced-lab.yml'
   workflow_dispatch:
 permissions:
@@ -24,6 +25,6 @@ jobs:
           node --check tools/enhanced/studio/lab_cli.cjs
       - name: Run lab and studio regression checks
         run: |
-          node --test tools/enhanced/studio/test_lab.cjs tools/enhanced/studio/test_lab_ui.cjs tools/enhanced/studio/test_model.cjs tools/enhanced/studio/test_ui_logic.cjs
+          node --test tools/enhanced/studio/test_operations.cjs tools/enhanced/studio/test_lab.cjs tools/enhanced/studio/test_lab_ui.cjs tools/enhanced/studio/test_model.cjs tools/enhanced/studio/test_ui_logic.cjs
       - name: Run original simulation comparison
-        run: node tools/enhanced/studio/lab_cli.cjs benchmark 12 5
+        run: node tools/enhanced/studio/lab_cli.cjs compare 12 5

@@ -42,3 +42,5 @@ a.button{text-decoration:none;display:inline-block}
 .bench-table{width:100%;min-width:0}.bench-table td:first-child{width:auto}.bench-table th,.bench-table td{font-size:12px}
 @media(max-width:950px){.setup-grid{grid-template-columns:1fr 1fr}.lab-grid{grid-template-columns:1fr}.map{max-width:600px}}
 @media(max-width:620px){.setup-grid{grid-template-columns:1fr 1fr}.lab-grid{display:flex;flex-direction:column}.lab-grid>.card{width:100%}.tile{border-radius:3px;font-size:10px}.marker{font-size:8px;min-width:11px;height:11px}.map{grid-template-columns:repeat(var(--size),minmax(22px,1fr));gap:2px;min-width:calc(var(--size)*23px)}.command-row .button{white-space:normal}.lab-bottom{grid-template-columns:1fr}.legend{gap:6px}}
+
+.tile.outpost{background:#705932;color:#f5e4b9;border-color:#d3ad61}.tile.suggested:not(:disabled){outline:2px solid #ffd47e;outline-offset:-2px}.setup-grid{grid-template-columns:1fr .8fr .8fr 1fr 1.3fr}.stats.mission-status{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}@media(max-width:950px){.setup-grid{grid-template-columns:1fr 1fr}}

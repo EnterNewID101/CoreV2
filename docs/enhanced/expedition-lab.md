@@ -1,5 +1,7 @@
 # Enhanced v1.0 — Expedition Lab
 
+For the current browser default and new original mission modes, see [v1.1 Operations](operations.md). Select Classic to use the v1.0 rules described here.
+
 This draft release expands Enhanced Content Studio with a complete, original
 offline turn-based expedition prototype. It is an independent simulation for
 testing your own content profiles, AI presets and procedural level ideas. It
