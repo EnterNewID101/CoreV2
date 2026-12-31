@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>Enhanced Expedition Lab</title>
+<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="lab.css">
+<script defer src="model.js"></script>
+<script defer src="lab_engine.js"></script>
+<script defer src="lab_app.js"></script>
+</head>
+<body>
+<div class="workspace">
+<header class="topbar">
+  <div class="top-title"><small>ENHANCED V1.0</small><h1>Expedition Lab</h1></div>
+  <div class="actions">
+    <a class="button secondary" href="index.html">Content Studio</a>
+    <input type="file" id="workspace-file" accept=".json,application/json" hidden>
+    <input type="file" id="session-file" accept=".json,application/json" hidden>
+    <button class="button quiet" id="import-workspace">Import workspace</button>
+    <button class="button quiet" id="import-session">Load session</button>
+    <button class="button quiet" id="export-map">Export map</button>
+    <button class="button primary" id="export-session">Save session</button>
+  </div>
+</header>
+<main id="lab-main">
+  <div id="setup"></div>
+  <div id="mission-status"></div>
+  <div class="lab-grid">
+    <section class="card">
+      <div class="card-title"><h3>Expedition map</h3><span id="map-info" class="badge"></span></div>
+      <div class="map-scroll"><div id="map" class="map" role="group" aria-label="Expedition map"></div></div>
+      <div class="legend" id="legend"></div>
+      <div id="commands"></div>
+    </section>
+    <div class="stack">
+      <section class="card"><div class="card-title"><h3>Squad and energy</h3></div><div id="agents"></div></section>
+      <section class="card"><div class="card-title"><h3>Shared inventory</h3></div><div id="inventory"></div></section>
+    </div>
+  </div>
+  <div class="grid2 lab-bottom">
+    <section class="card"><div class="card-title"><h3>Mission log</h3></div><div class="list" id="events" aria-live="polite"></div></section>
+    <section class="card"><div class="card-title"><h3>AI comparison</h3><button class="button small secondary" id="benchmark">Run 5 seeds</button></div><div id="bench"><p class="muted">Compare an automated solo expedition with your selected original AI profiles, using identical map seeds and turn limits.</p></div></section>
+  </div>
+</main>
+<footer class="footer">Original turn-based game and data lab. Independent from any proprietary game, client or server.</footer>
+</div>
+<output class="toast" id="lab-toast" aria-live="polite" hidden></output>
+<noscript>Expedition Lab requires JavaScript.</noscript>
+</body>
+</html>
