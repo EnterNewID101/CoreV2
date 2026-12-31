@@ -1,0 +1,35 @@
+name: Enhanced arena workshop checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/enhanced/arena/**'
+      - 'tools/enhanced/studio/index.html'
+      - 'docs/enhanced/battle-royale-workshop.md'
+      - '.github/workflows/enhanced-arena.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax and test checks
+        run: |
+          node --check tools/enhanced/arena/content.js
+          node --check tools/enhanced/arena/engine.js
+          node --check tools/enhanced/arena/app.js
+          node --check tools/enhanced/arena/cli.cjs
+          node --test tools/enhanced/arena/test_arena.cjs tools/enhanced/arena/test_ui.cjs
+      - name: Example pack and smoke benchmark
+        run: |
+          node tools/enhanced/arena/cli.cjs example > "$RUNNER_TEMP/signal-circuit.json"
+          node tools/enhanced/arena/cli.cjs validate "$RUNNER_TEMP/signal-circuit.json"
+          node tools/enhanced/arena/cli.cjs benchmark last-signal glass-garden expert 1 10 8 "$RUNNER_TEMP/signal-circuit.json"
